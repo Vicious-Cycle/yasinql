@@ -40,6 +40,7 @@ class YasinConfig:
     wal_hard_limit_mb: int = 256
     checkpoint_check_interval_batches: int = 32
     scatter_gather_timeout_s: float = 10.0
+    l1_cache_size: int = 10_000
 
     def __post_init__(self) -> None:
         if self.durability not in _DURABILITY_MAP:
@@ -75,6 +76,8 @@ class YasinConfig:
             raise ConfigError("checkpoint_check_interval_batches must be >= 1.")
         if self.scatter_gather_timeout_s <= 0:
             raise ConfigError("scatter_gather_timeout_s must be > 0.")
+        if self.l1_cache_size < 0:
+            raise ConfigError("l1_cache_size must be >= 0.")
 
     @property
     def data_path(self) -> Path:

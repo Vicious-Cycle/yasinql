@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, AsyncIterator, Generic, Sequence, TypeVar
 
+from yasinql.engine.cache import CacheStats, SieveCache
 from yasinql.engine.router import ShardRouter
 from yasinql.exceptions import SchemaError
 from yasinql.framework.compiler import CompiledModel
@@ -29,14 +30,29 @@ def _validate_limit(limit: int, name: str = "limit") -> int:
 class Repository(Generic[T]):
     """Typed, zero-reflection CRUD repository over a CompiledModel."""
 
-    def __init__(self, compiled: CompiledModel[T], router: ShardRouter) -> None:
+    def __init__(
+        self,
+        compiled: CompiledModel[T],
+        router: ShardRouter,
+        cache: SieveCache[tuple[int, Any], T] | None = None,
+    ) -> None:
         self._model = compiled
         self._router = router
         self._allowed_cols = frozenset(compiled.columns)
+        self._cache = cache
+
+    def cache_stats(self) -> CacheStats | None:
+        """Return L1 cache statistics, or None if L1 caching is disabled."""
+        return self._cache.stats() if self._cache is not None else None
+
+    def _invalidate(self, shard_idx: int, pk: Any) -> None:
+        if self._cache is not None and pk is not None:
+            self._cache.delete((shard_idx, pk))
 
     async def insert(self, item: T) -> int:
-        shard = self._router.shard_for(self._model.shard_key_of(item))
-        return await shard.insert(
+        idx = self._router.shard_index(self._model.shard_key_of(item))
+        self._invalidate(idx, getattr(item, self._model.pk, None))
+        return await self._router.shards[idx].insert(
             self._model.insert_sql, self._model.extract_params(item)
         )
 
@@ -46,6 +62,7 @@ class Repository(Generic[T]):
         grouped: dict[int, list[tuple[Any, ...]]] = {}
         for item in items:
             idx = self._router.shard_index(self._model.shard_key_of(item))
+            self._invalidate(idx, getattr(item, self._model.pk, None))
             grouped.setdefault(idx, []).append(self._model.extract_params(item))
 
         counts = await asyncio.gather(
@@ -57,8 +74,9 @@ class Repository(Generic[T]):
         return sum(counts)
 
     async def upsert(self, item: T) -> int:
-        shard = self._router.shard_for(self._model.shard_key_of(item))
-        return await shard.insert(
+        idx = self._router.shard_index(self._model.shard_key_of(item))
+        self._invalidate(idx, getattr(item, self._model.pk, None))
+        return await self._router.shards[idx].insert(
             self._model.upsert_sql, self._model.extract_params(item)
         )
 
@@ -92,19 +110,28 @@ class Repository(Generic[T]):
             f'UPDATE "{self._model.table}" '
             f'SET {", ".join(assignments)} WHERE "{self._model.pk}" = ?'
         )
-        shard = self._router.shard_for(shard_key)
-        return await shard.execute(sql, tuple(values))
+        idx = self._router.shard_index(shard_key)
+        self._invalidate(idx, pk)
+        return await self._router.shards[idx].execute(sql, tuple(values))
 
     async def get(self, pk: Any, *, shard_key: Any) -> T | None:
-        shard = self._router.shard_for(shard_key)
-        row = await shard.fetch_one(self._model.select_by_pk_sql, (pk,))
+        idx = self._router.shard_index(shard_key)
+        if self._cache is not None:
+            cached = self._cache.get((idx, pk))
+            if cached is not None:
+                return cached
+        row = await self._router.shards[idx].fetch_one(self._model.select_by_pk_sql, (pk,))
         if row is None:
             return None
-        return self._model.hydrate(row)
+        obj = self._model.hydrate(row)
+        if self._cache is not None:
+            self._cache.put((idx, pk), obj)
+        return obj
 
     async def delete(self, pk: Any, *, shard_key: Any) -> int:
-        shard = self._router.shard_for(shard_key)
-        return await shard.execute(self._model.delete_by_pk_sql, (pk,))
+        idx = self._router.shard_index(shard_key)
+        self._invalidate(idx, pk)
+        return await self._router.shards[idx].execute(self._model.delete_by_pk_sql, (pk,))
 
     async def count(
         self,

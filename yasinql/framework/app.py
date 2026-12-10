@@ -7,6 +7,7 @@ from typing import Any, AsyncIterator, Callable, Sequence, TypeVar
 import apsw
 
 from yasinql.config import YasinConfig
+from yasinql.engine.cache import SieveCache
 from yasinql.engine.router import ShardRouter
 from yasinql.engine.writer import SyncTx
 from yasinql.framework.compiler import CompiledModel, QueryCompiler
@@ -35,15 +36,26 @@ class YasinQL:
             for m in models
         }
         self._migrator = Migrator(migrations_dir) if migrations_dir is not None else None
+        self._repos: dict[type[BaseModel], Repository[Any]] = {}
         self._started = False
 
     def repo(self, model_cls: type[T]) -> Repository[T]:
+        existing = self._repos.get(model_cls)
+        if existing is not None:
+            return existing
         compiled = self._compiled.get(model_cls)
         if compiled is None:
             raise KeyError(
                 f"Model {model_cls.__name__} was not registered in YasinQL(models=[...])."
             )
-        return Repository(compiled, self._router)
+        cache = (
+            SieveCache(self.config.l1_cache_size)
+            if self.config.l1_cache_size > 0
+            else None
+        )
+        repository = Repository(compiled, self._router, cache=cache)
+        self._repos[model_cls] = repository
+        return repository
 
     async def startup(self) -> None:
         if self._started:
