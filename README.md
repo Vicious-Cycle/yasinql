@@ -1,8 +1,13 @@
 # yasinql
 
-High-throughput async SQLite micro-framework for Python 3.11+ built on [`apsw`](https://rogerbinns.github.io/apsw/) and [`msgspec`](https://jcristharif.com/msgspec/).
+[![PyPI](https://img.shields.io/pypi/v/yasinql?style=flat-square&color=blue)](https://pypi.org/project/yasinql/)
+[![Python](https://img.shields.io/pypi/pyversions/yasinql?style=flat-square)](https://pypi.org/project/yasinql/)
+[![CI](https://img.shields.io/github/actions/workflow/status/Vicious-Cycle/yasinql/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Vicious-Cycle/yasinql/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-`yasinql` removes the two main bottlenecks of standard async SQLite in Python—per-query thread-hop overhead and single-writer lock contention—by pairing a dedicated `WriterActor` (with adaptive linger and optimistic batching) with a shared GIL-free `ReaderPool` and deterministic `blake2b` sharding.
+High-throughput async SQLite micro-framework for Python 3.11+, built on [`apsw`](https://rogerbinns.github.io/apsw/) and [`msgspec`](https://jcristharif.com/msgspec/).
+
+`yasinql` removes the two main bottlenecks of standard async SQLite in Python—per-query thread-hop overhead and single-writer lock contention—by pairing a dedicated `WriterActor` (adaptive linger + optimistic batching) with a shared GIL-free `ReaderPool`, an in-process SIEVE L1 cache, deterministic `blake2b` sharding, and async WAL streaming replication.
 
 ---
 
@@ -29,6 +34,8 @@ Measured live with `python3 tests/bench_suite.py` on Linux (Python 3.14, `apsw` 
 | **Sharding** | Manual | Manual | Manual | **Built-in `blake2b` `ShardRouter`** |
 | **Serialization / Models** | Tuples / dicts | `aiosqlite.Row` | ORM objects | **`msgspec.Struct` (`BaseModel`)** |
 | **Streaming reads** | Manual | `fetchmany` | `stream()` | **Chunked `ReaderPool.stream()`** |
+| **In-process L1 cache** | No | No | No | **SIEVE cache with write invalidation** |
+| **Replication** | No | No | No | **Async WAL streaming (`ReplicationServer` / `Client`)** |
 | **Online backup & integrity** | Manual | No | No | **Built-in `backup()` & `integrity_check()`** |
 
 ---
