@@ -24,47 +24,44 @@ class BenchItem(BaseModel):
 
 
 async def bench_sqlite3_thread(db_path: str, n: int, conc: int) -> float:
-    conn = sqlite3.connect(db_path, check_same_thread=False)
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA synchronous=NORMAL;")
-    conn.execute("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, val TEXT)")
-    conn.commit()
-    lock = asyncio.Lock()
+    init = sqlite3.connect(db_path)
+    init.execute("PRAGMA journal_mode=WAL;")
+    init.execute("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, val TEXT)")
+    init.commit()
+    init.close()
+    sem = asyncio.Semaphore(conc)
+
+    def _sync_insert(i: int) -> None:
+        conn = sqlite3.connect(db_path, timeout=30.0)
+        conn.execute("INSERT INTO items (id, val) VALUES (?, ?)", (i, f"v{i}"))
+        conn.commit()
+        conn.close()
+
+    async def one(i: int) -> None:
+        async with sem:
+            await asyncio.to_thread(_sync_insert, i)
+
+    t0 = time.perf_counter()
+    await asyncio.gather(*(one(i) for i in range(1, n + 1)))
+    return n / (time.perf_counter() - t0)
+
+
+async def bench_aiosqlite(db_path: str, n: int, conc: int) -> float:
+    async with aiosqlite.connect(db_path) as init:
+        await init.execute("PRAGMA journal_mode=WAL;")
+        await init.execute("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, val TEXT)")
+        await init.commit()
     sem = asyncio.Semaphore(conc)
 
     async def one(i: int) -> None:
         async with sem:
-            async with lock:
-                await asyncio.to_thread(
-                    lambda: (
-                        conn.execute("INSERT INTO items (id, val) VALUES (?, ?)", (i, f"v{i}")),
-                        conn.commit(),
-                    )
-                )
-
-    t0 = time.perf_counter()
-    await asyncio.gather(*(one(i) for i in range(1, n + 1)))
-    dt = time.perf_counter() - t0
-    conn.close()
-    return n / dt
-
-
-async def bench_aiosqlite(db_path: str, n: int, conc: int) -> float:
-    async with aiosqlite.connect(db_path) as db:
-        await db.execute("PRAGMA journal_mode=WAL;")
-        await db.execute("PRAGMA synchronous=NORMAL;")
-        await db.execute("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, val TEXT)")
-        await db.commit()
-        sem = asyncio.Semaphore(conc)
-
-        async def one(i: int) -> None:
-            async with sem:
+            async with aiosqlite.connect(db_path, timeout=30.0) as db:
                 await db.execute("INSERT INTO items (id, val) VALUES (?, ?)", (i, f"v{i}"))
                 await db.commit()
 
-        t0 = time.perf_counter()
-        await asyncio.gather(*(one(i) for i in range(1, n + 1)))
-        return n / (time.perf_counter() - t0)
+    t0 = time.perf_counter()
+    await asyncio.gather(*(one(i) for i in range(1, n + 1)))
+    return n / (time.perf_counter() - t0)
 
 
 async def bench_sqlalchemy(db_path: str, n: int, conc: int) -> float:
