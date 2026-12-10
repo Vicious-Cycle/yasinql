@@ -12,6 +12,8 @@ Measured live with `python3 tests/bench_suite.py` on Linux (Python 3.14, `apsw` 
 
 ![yasinql live terminal benchmark](assets/benchmark.gif)
 
+![yasinql benchmark chart](assets/benchmark_chart.png)
+
 | Concurrency | `sqlite3` (to_thread) | `aiosqlite` | `SQLAlchemy` (async) | `yasinql` (1 shard) | `yasinql` (8 shards) | `yasinql` (8-shard read) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **50** | 813 ops/s | 228 ops/s | 531 ops/s | **15,894 ops/s** | 15,606 ops/s | **17,955 ops/s** |
