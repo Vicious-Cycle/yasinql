@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.0
+
+- **In-Process L1 Cache (`SieveCache`):** O(1) SIEVE cache per model in `Repository.get()` with automatic invalidation on `insert`, `insert_many`, `upsert`, `update_fields`, and `delete` (`YasinConfig.l1_cache_size`, `repo.cache_stats()`).
+- **WAL Streaming Replication:** Async TCP `ReplicationServer` and `ReplicationClient` (`yasinql.engine.replication`) for initial `apsw` snapshot sync and incremental WAL frame streaming to Read-Replicas.
+
 ## v0.3.0
 
 - **Write Engine:** Per-shard `WriterActor` with bounded queue backpressure, `BEGIN IMMEDIATE`, adaptive linger, `Optimistic Batching + Selective Savepoint Fallback`, and `wal_checkpoint(TRUNCATE)` on graceful shutdown.
