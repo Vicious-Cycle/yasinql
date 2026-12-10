@@ -8,18 +8,14 @@ High-throughput async SQLite micro-framework for Python 3.11+ built on [`apsw`](
 
 ## Benchmarks
 
-Measured with `python3 tests/bench_vs_aiosqlite.py` on Linux (Python 3.14, `apsw` 3.54, `aiosqlite` 0.22, WAL mode):
+Measured live with `python3 tests/bench_suite.py` on Linux (Python 3.14, `apsw` 3.54, `aiosqlite` 0.22, `sqlalchemy` 2.1, WAL mode):
 
-![yasinql vs aiosqlite benchmark](assets/benchmark.gif)
+![yasinql live terminal benchmark](assets/benchmark.gif)
 
-| Workload | Concurrency | `aiosqlite` | `yasinql` (1 shard) | `yasinql` (8 shards) | Speedup |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| **Write** | 50 | 560 ops/s | **16,345 ops/s** | 15,116 ops/s | **29.2x** |
-| **Write** | 200 | 602 ops/s | **39,277 ops/s** | 29,195 ops/s | **65.2x** |
-| **Point Read** | 50 | — | — | **17,099 ops/s** | — |
-| **Point Read** | 200 | — | — | **17,443 ops/s** | — |
-| **Mixed (80% R / 20% W)** | 50 | — | — | **12,171 ops/s** | — |
-| **Mixed (80% R / 20% W)** | 200 | — | — | **14,728 ops/s** | — |
+| Concurrency | `sqlite3` (to_thread) | `aiosqlite` | `SQLAlchemy` (async) | `yasinql` (1 shard) | `yasinql` (8 shards) | `yasinql` (8-shard read) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **50** | 8,049 ops/s | 16,093 ops/s | 535 ops/s | **15,250 ops/s** | 11,937 ops/s | **17,358 ops/s** |
+| **200** | 9,726 ops/s | 21,205 ops/s | 536 ops/s | **37,115 ops/s** | 31,157 ops/s | **16,363 ops/s** |
 
 ### How it compares
 
