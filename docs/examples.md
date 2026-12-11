@@ -45,3 +45,27 @@ await db.backup("./backups/snapshot_01")
 # Integrity check across all shards
 ok = await db.integrity_check()
 ```
+
+## Migrations, Scatter-Gather & Transactions
+
+```python
+from yasinql import YasinConfig, YasinQL
+
+# Automatically runs *.sql files in ./migrations across all shards on startup()
+db = YasinQL(
+    YasinConfig(data_dir="./api_data"),
+    models=[Item],
+    migrations_dir="./migrations",
+)
+
+# Scatter-gather queries across all shards
+total = await db.repo(Item).count_all()
+all_items = await db.repo(Item).find_all()
+
+# Atomic synchronous transaction on a single shard
+def update_title(tx):
+    tx.execute("UPDATE items SET title = ? WHERE id = ?", ("Updated", 1))
+    return tx.fetch_one("SELECT title FROM items WHERE id = ?", (1,))
+
+row = await db.run_tx(shard_key="1", fn=update_title)
+```
