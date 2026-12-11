@@ -97,7 +97,10 @@ class ReaderPool:
     ) -> tuple[Any, ...] | None:
         if self._closed:
             raise ShutdownError("ReaderPool is closed.")
-        return self._exec_fetch_one(db_path, sql, params)
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            self._executor, self._exec_fetch_one, db_path, sql, params
+        )
 
     async def fetch_all(
         self,

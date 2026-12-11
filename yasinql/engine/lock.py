@@ -8,6 +8,11 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 
+try:
+    import msvcrt  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - POSIX
+    msvcrt = None  # type: ignore[assignment]
+
 
 class ProcessLock:
     """Exclusive non-blocking lock on data_dir/.yasinql.lock to enforce single-process writer safety."""
@@ -39,6 +44,19 @@ class ProcessLock:
                         f"by another yasinql process{pid_info}. Multi-worker processes cannot "
                         "share the same data_dir directly."
                     ) from exc
+            elif msvcrt is not None:  # pragma: no cover - Windows fallback
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                except OSError as exc:
+                    os.close(fd)
+                    holder_pid = self._read_pid_safe()
+                    pid_info = f" (held by PID {holder_pid})" if holder_pid else ""
+                    raise ProcessLockError(
+                        f"Database directory {self._lock_path.parent!s} is already locked "
+                        f"by another yasinql process{pid_info}. Multi-worker processes cannot "
+                        "share the same data_dir directly."
+                    ) from exc
 
             os.ftruncate(fd, 0)
             os.write(fd, f"{os.getpid()}\n".encode("ascii"))
@@ -59,6 +77,9 @@ class ProcessLock:
         try:
             if fcntl is not None:
                 fcntl.flock(fd, fcntl.LOCK_UN)
+            elif msvcrt is not None:  # pragma: no cover - Windows fallback
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         finally:
             os.close(fd)
 

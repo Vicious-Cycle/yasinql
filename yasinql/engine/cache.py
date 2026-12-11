@@ -78,6 +78,12 @@ class SieveCache(Generic[K, V]):
         self._tail = None
         self._hand = None
 
+    def invalidate_where(self, predicate: Any) -> int:
+        keys = [k for k in self._map if predicate(k)]
+        for k in keys:
+            self.delete(k)
+        return len(keys)
+
     def stats(self) -> CacheStats:
         return CacheStats(
             hits=self.hits,

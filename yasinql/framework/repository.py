@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any, AsyncIterator, Generic, Sequence, TypeVar
 
 from yasinql.engine.cache import CacheStats, SieveCache
@@ -12,12 +13,18 @@ from yasinql.framework.model import BaseModel
 T = TypeVar("T", bound=BaseModel)
 
 
+_FORBIDDEN_WHERE_RE = re.compile(
+    r"(;|--|/\*|\*/|\b(?:UNION|ATTACH|DETACH|PRAGMA|DROP|ALTER|CREATE|REPLACE|VACUUM|INSERT|UPDATE|DELETE)\b)",
+    re.IGNORECASE,
+)
+
+
 def _validate_where_sql(where_sql: str) -> str:
     stripped = where_sql.strip()
     if not stripped:
         raise SchemaError("where_sql cannot be empty; pass '1=1' for unfiltered queries.")
-    if ";" in stripped:
-        raise SchemaError("Semicolons are not permitted in where_sql.")
+    if _FORBIDDEN_WHERE_RE.search(stripped):
+        raise SchemaError("Forbidden SQL token or keyword in where_sql.")
     return stripped
 
 

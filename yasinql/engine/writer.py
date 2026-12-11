@@ -145,20 +145,26 @@ def execute_optimistic_batch(
                 i += 1
                 continue
 
-            # Coalesce consecutive plain-INSERT execute ops with identical SQL into executemany
-            if op.kind == "execute" and _is_plain_insert_sql(op.sql_or_fn):
+            # Coalesce consecutive plain-INSERT execute/insert ops with identical SQL into executemany
+            if op.kind in ("execute", "insert") and _is_plain_insert_sql(op.sql_or_fn):
+                kind = op.kind
                 sql = op.sql_or_fn
                 j = i + 1
                 params_list = [op.params]
                 while j < n:
                     nxt = batch[j]
-                    if nxt.future.cancelled() or nxt.kind != "execute" or nxt.sql_or_fn != sql:
+                    if nxt.future.cancelled() or nxt.kind != kind or nxt.sql_or_fn != sql:
                         break
                     params_list.append(nxt.params)
                     j += 1
                 if len(params_list) >= 2:
                     conn.executemany(sql, params_list)
-                    fast_results.extend((True, 1) for _ in params_list)
+                    if kind == "insert":
+                        last_id = conn.last_insert_rowid()
+                        first_id = last_id - len(params_list) + 1
+                        fast_results.extend((True, first_id + k) for k in range(len(params_list)))
+                    else:
+                        fast_results.extend((True, 1) for _ in params_list)
                     i = j
                     continue
 

@@ -28,3 +28,18 @@ class SchemaError(YasinError, ValueError):
 
 class MigrationChecksumError(YasinError):
     """Raised when an already-applied migration file was modified on disk."""
+
+
+class CrossShardTransactionError(YasinError):
+    """Raised when a cross-shard transaction fails and compensation also fails."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        cause: Exception,
+        compensation_errors: list[Exception] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.cause = cause
+        self.compensation_errors = compensation_errors or []

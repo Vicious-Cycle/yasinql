@@ -70,6 +70,9 @@ def _encode_frame(msg: ReplicationMessage) -> bytes:
     return _MAGIC + struct.pack(">I", len(payload)) + payload
 
 
+_MAX_FRAME_BYTES = 64 * 1024 * 1024  # 64 MiB cap against Memory DoS
+
+
 async def _read_frame(reader: asyncio.StreamReader) -> AnyReplicationMsg | None:
     try:
         header = await reader.readexactly(8)
@@ -78,6 +81,10 @@ async def _read_frame(reader: asyncio.StreamReader) -> AnyReplicationMsg | None:
     if header[:4] != _MAGIC:
         raise ValueError("Invalid replication frame magic.")
     (length,) = struct.unpack(">I", header[4:8])
+    if length == 0 or length > _MAX_FRAME_BYTES:
+        raise ValueError(
+            f"Replication frame length {length} out of bounds (1..{_MAX_FRAME_BYTES})."
+        )
     payload = await reader.readexactly(length)
     return msgspec.msgpack.decode(payload, type=AnyReplicationMsg)
 
@@ -290,14 +297,11 @@ class ReplicationClient:
         self.snapshots_applied += 1
 
     def _apply_wal_frames(self, msg: WalFramesMsg) -> None:
-        # Ensure WAL header exists, then append frames and checkpoint into main DB
-        if not self._wal_path.exists():
-            # Build minimal 32-byte WAL header? If snapshot was applied, we can also
-            # just open in WAL mode or if WAL already exists, append at offset.
-            return
-        with self._wal_path.open("r+b") as f:
+        mode = "r+b" if self._wal_path.exists() else "w+b"
+        with self._wal_path.open(mode) as f:
             f.seek(msg.offset)
             f.write(msg.frames)
+            f.flush()
         self.wal_chunks_applied += 1
 
     async def _run(self) -> None:

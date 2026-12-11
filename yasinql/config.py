@@ -25,15 +25,15 @@ def _default_reader_pool() -> int:
 @dataclass(frozen=True, slots=True)
 class YasinConfig:
     data_dir: str | Path
-    num_shards: int = field(default_factory=_default_shards)
+    num_shards: int = 4
     durability: DurabilityProfile = "balanced"
     linger_ms: float = 1.5
     max_batch_size: int = 512
     max_queue_size: int = 10_000
     reader_pool_size: int = field(default_factory=_default_reader_pool)
-    writer_cache_kb: int = 65_536
+    writer_cache_kb: int = 16_384
     reader_cache_kb: int = 32_768
-    mmap_size_bytes: int = 1_073_741_824
+    mmap_size_bytes: int = 134_217_728
     statement_cache_size: int = 512
     busy_timeout_ms: int = 5_000
     wal_soft_limit_mb: int = 64

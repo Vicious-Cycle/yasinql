@@ -8,7 +8,7 @@ import apsw
 
 from yasinql.config import YasinConfig
 from yasinql.engine.cache import SieveCache
-from yasinql.engine.router import ShardRouter
+from yasinql.engine.router import CrossShardStep, ShardRouter
 from yasinql.engine.writer import SyncTx
 from yasinql.framework.compiler import CompiledModel, QueryCompiler
 from yasinql.framework.migrator import Migrator
@@ -113,7 +113,57 @@ class YasinQL:
         Returns:
             The value returned by `fn`.
         """
-        return await self._router.shard_for(shard_key).run_tx(fn)
+        try:
+            return await self._router.shard_for(shard_key).run_tx(fn)
+        finally:
+            self.invalidate_cache(shard_key=shard_key)
+
+    async def cross_shard_query(
+        self,
+        sql: str,
+        params: Sequence[Any] | dict[str, Any] = (),
+        *,
+        shard_ids: Sequence[int] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Execute a read-only SQL query (e.g. JOIN) across multiple shards."""
+        return await self._router.cross_shard_query(sql, params, shard_ids=shard_ids)
+
+    async def cross_shard_transaction(
+        self,
+        steps: Sequence[CrossShardStep],
+    ) -> list[Any]:
+        """Execute a multi-shard Saga transaction with automatic reverse compensation."""
+        try:
+            return await self._router.cross_shard_transaction(steps)
+        finally:
+            for step in steps:
+                self.invalidate_cache(shard_key=step.shard_key)
+
+    def invalidate_cache(
+        self,
+        *,
+        shard_key: Any | None = None,
+        pk: Any | None = None,
+    ) -> None:
+        """Invalidate L1 cache entries across all repositories by `shard_key`, `pk`, both, or clear all."""
+        for repo in self._repos.values():
+            cache = repo._cache
+            if cache is None:
+                continue
+            if shard_key is None and pk is None:
+                cache.clear()
+            elif shard_key is not None and pk is not None:
+                idx = self._router.shard_index(shard_key)
+                cache.delete((idx, pk))
+            elif shard_key is not None:
+                idx = self._router.shard_index(shard_key)
+                cache.invalidate_where(
+                    lambda k: isinstance(k, tuple) and len(k) == 2 and k[0] == idx
+                )
+            else:
+                cache.invalidate_where(
+                    lambda k: isinstance(k, tuple) and len(k) == 2 and k[1] == pk
+                )
 
     async def fetch_one(
         self,

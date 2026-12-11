@@ -14,18 +14,34 @@ High-throughput async sharded SQLite micro-framework for Python 3.11+, built on 
 
 ## Benchmarks
 
-Measured live with `python3 tests/bench_suite.py` on Linux (`apsw` 3.54, `aiosqlite` 0.22, `sqlalchemy` 2.1, WAL mode):
+Measured live with `python3 tests/bench_suite.py` (apples-to-apples: shared open connections, `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000` on every engine):
 
 ![yasinql live terminal benchmark](assets/benchmark.gif)
 
-![yasinql benchmark chart](assets/benchmark_chart.png)
+| Scenario | Engine | Throughput (ops/s) | p50 (ms) | p99 (ms) | Errors |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| **Write (conc=50)** | `sqlite3` (shared) | 6,936 | 0.84 | 3.38 | 0 |
+| **Write (conc=50)** | `apsw` (raw) | 9,075 | 0.24 | 2.55 | 0 |
+| **Write (conc=50)** | `aiosqlite` (shared) | 6,720 | 6.92 | 9.75 | 0 |
+| **Write (conc=50)** | `SQLAlchemy 2` | 956 | 35.81 | 271.20 | 0 |
+| **Write (conc=50)** | `yasinql` (4s, int-id) | **22,931** | 1.87 | 4.30 | 0 |
+| **Write (conc=50)** | `yasinql` (4s, auto-id) | **22,336** | 1.82 | 3.55 | 0 |
+| **Write (conc=200)** | `sqlite3` (shared) | 7,439 | 0.14 | 4.62 | 0 |
+| **Write (conc=200)** | `apsw` (raw) | 8,571 | 0.53 | 2.82 | 0 |
+| **Write (conc=200)** | `aiosqlite` (shared) | 6,819 | 28.96 | 35.66 | 0 |
+| **Write (conc=200)** | `SQLAlchemy 2` | 1,034 | 163.73 | 441.27 | 0 |
+| **Write (conc=200)** | `yasinql` (4s, int-id) | **40,371** | 3.30 | 7.91 | 0 |
+| **Write (conc=200)** | `yasinql` (4s, auto-id) | **41,515** | 2.92 | 8.87 | 0 |
+| **Mixed 80R/20W (conc=100)** | `aiosqlite` (shared) | 7,781 | 12.27 | 15.92 | 0 |
+| **Mixed 80R/20W (conc=100)** | `yasinql` (4s, uncached) | **16,075** | 4.64 | 16.46 | 0 |
+| **Read 50k (Random, uncached)** | `yasinql` (`l1_cache_size=0`) | **17,580** | 4.34 | 19.48 | 0 |
+| **Read 50k (Zipfian 80/20)** | `yasinql` (`l1_cache_size=10000`) | **21,404** | 4.16 | 15.40 | 0 |
+| **Shard Scaling (conc=200)** | `yasinql` (1 shard / 4 shards / 8 shards) | 44,866 / 44,428 / 31,821 | 2.69 / 3.32 / 4.53 | 7.13 / 9.28 / 9.88 | 0 |
 
-| Concurrency | `sqlite3` (`to_thread`) | `aiosqlite` | `SQLAlchemy` (async) | `yasinql` (1 shard) | `yasinql` (8 shards) | `yasinql` (8-shard read) |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **50** | 824 ops/s | 116 ops/s | 468 ops/s | **14,363 ops/s** | 15,362 ops/s | **198,025 ops/s** |
-| **200** | 747 ops/s | 78 ops/s | 604 ops/s | **33,491 ops/s** | 29,410 ops/s | **200,917 ops/s** |
-
-Live Telegram bot stress test (`examples/telegram_bot.py` with `uvloop`): **50,000 concurrent Write+Read tasks** (`100,000` ops) in **0.797s** (**125,500 ops/s**, `0` errors/locks).
+> **Environment & Methodology:**
+> - **Hardware:** Intel Xeon Platinum 8370C @ 2.80GHz (2 vCPUs), 7.8 GiB RAM, `ext4` disk (`/dev/sda1`, not `tmpfs`/RAM).
+> - **Software:** Linux, Python 3.14.2, `apsw` 3.54.1.0, SQLite 3.54.1.
+> - **Config:** `durability="balanced"` (`synchronous=NORMAL`), `linger_ms=1.0`, `l1_cache_size=0` for uncached/write/mixed tests and `l1_cache_size=10000` for Zipfian hot-read test.
 
 ---
 

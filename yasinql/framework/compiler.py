@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 import re
 from types import UnionType
-from typing import Any, Generic, TypeVar, Union, get_args, get_origin
+from typing import Any, Callable, Generic, TypeVar, Union, get_args, get_origin
 
 import msgspec
 
@@ -13,6 +14,41 @@ from yasinql.framework.model import BaseModel, Index
 T = TypeVar("T", bound=BaseModel)
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _unwrap_optional(tp: Any) -> Any:
+    origin = get_origin(tp)
+    if origin is Union or origin is UnionType:
+        non_none = [a for a in get_args(tp) if a is not type(None)]
+        if len(non_none) == 1:
+            return non_none[0]
+    return tp
+
+
+def _build_converters(tp: Any) -> tuple[Callable[[Any], Any] | None, Callable[[Any], Any] | None]:
+    base = _unwrap_optional(tp)
+    origin = get_origin(base) or base
+    if origin is bool:
+        return (
+            lambda v: None if v is None else int(v),
+            lambda v: None if v is None else bool(v),
+        )
+    if origin is datetime:
+        return (
+            lambda v: None if v is None else v.isoformat(),
+            lambda v: datetime.fromisoformat(v) if isinstance(v, str) else v,
+        )
+    if origin is date:
+        return (
+            lambda v: None if v is None else v.isoformat(),
+            lambda v: date.fromisoformat(v) if isinstance(v, str) else v,
+        )
+    if origin in (dict, list):
+        return (
+            lambda v: None if v is None else msgspec.json.encode(v).decode("utf-8"),
+            lambda v: msgspec.json.decode(v) if isinstance(v, (str, bytes)) else v,
+        )
+    return None, None
 
 
 def validate_identifier(name: str, kind: str = "identifier") -> str:
@@ -60,15 +96,29 @@ class CompiledModel(Generic[T]):
     select_by_pk_sql: str
     delete_by_pk_sql: str
     select_cols_sql: str
+    serializers: tuple[Callable[[Any], Any] | None, ...] = ()
+    deserializers: tuple[Callable[[Any], Any] | None, ...] = ()
 
     def extract_params(self, item: T) -> tuple[Any, ...]:
-        return tuple(getattr(item, col) for col in self.columns)
+        if not self.serializers:
+            return tuple(getattr(item, col) for col in self.columns)
+        return tuple(
+            ser(getattr(item, col)) if ser is not None else getattr(item, col)
+            for col, ser in zip(self.columns, self.serializers)
+        )
 
     def shard_key_of(self, item: T) -> Any:
         return getattr(item, self.shard_key)
 
     def hydrate(self, row: tuple[Any, ...]) -> T:
-        return self.model_cls(*row)
+        if not self.deserializers:
+            return self.model_cls(*row)
+        return self.model_cls(
+            *(
+                des(val) if des is not None else val
+                for val, des in zip(row, self.deserializers)
+            )
+        )
 
 
 class QueryCompiler:
@@ -113,8 +163,13 @@ class QueryCompiler:
                 )
 
         col_defs: list[str] = []
+        sers: list[Callable[[Any], Any] | None] = []
+        dess: list[Callable[[Any], Any] | None] = []
         for f in struct_fields:
             sql_type, nullable = _python_type_to_sqlite(f.type)
+            ser, des = _build_converters(f.type)
+            sers.append(ser)
+            dess.append(des)
             parts = [f'"{f.name}"', sql_type]
             if f.name == pk:
                 parts.append("PRIMARY KEY")
@@ -176,4 +231,6 @@ class QueryCompiler:
             select_by_pk_sql=f'SELECT {quoted_cols} FROM "{table}" WHERE "{pk}" = ?',
             delete_by_pk_sql=f'DELETE FROM "{table}" WHERE "{pk}" = ?',
             select_cols_sql=quoted_cols,
+            serializers=tuple(sers) if any(sers) else (),
+            deserializers=tuple(dess) if any(dess) else (),
         )
