@@ -50,6 +50,19 @@ class Repository(Generic[T]):
             self._cache.delete((shard_idx, pk))
 
     async def insert(self, item: T) -> int:
+        """Insert a single model instance into its routed shard.
+
+        Populates the L1 SIEVE cache when `pk` is a positive integer.
+
+        Args:
+            item: Model instance to insert.
+
+        Returns:
+            Inserted SQLite `rowid` / primary key.
+
+        Raises:
+            QueueFullError: If the shard write queue is full.
+        """
         idx = self._router.shard_index(self._model.shard_key_of(item))
         pk = getattr(item, self._model.pk, None)
         params = self._model.extract_params(item)
@@ -62,6 +75,14 @@ class Repository(Generic[T]):
         return await self._router.shards[idx].insert(self._model.insert_sql, params)
 
     async def insert_many(self, items: Sequence[T]) -> int:
+        """Insert multiple model instances in parallel across their target shards.
+
+        Args:
+            items: Sequence of model instances.
+
+        Returns:
+            Total number of inserted rows.
+        """
         if not items:
             return 0
         grouped: dict[int, list[tuple[Any, ...]]] = {}
@@ -79,6 +100,7 @@ class Repository(Generic[T]):
         return sum(counts)
 
     async def upsert(self, item: T) -> int:
+        """Insert or update a model instance on conflict and invalidate its L1 cache entry."""
         idx = self._router.shard_index(self._model.shard_key_of(item))
         self._invalidate(idx, getattr(item, self._model.pk, None))
         return await self._router.shards[idx].insert(
@@ -120,6 +142,15 @@ class Repository(Generic[T]):
         return await self._router.shards[idx].execute(sql, tuple(values))
 
     async def get(self, pk: Any, *, shard_key: Any) -> T | None:
+        """Fetch a single model instance by primary key from its shard (using L1 cache if enabled).
+
+        Args:
+            pk: Primary key value.
+            shard_key: Routing key for the target shard.
+
+        Returns:
+            Decoded model instance, or `None` if not found.
+        """
         idx = self._router.shard_index(shard_key)
         if self._cache is not None:
             cached = self._cache.get((idx, pk))
@@ -134,6 +165,7 @@ class Repository(Generic[T]):
         return obj
 
     async def delete(self, pk: Any, *, shard_key: Any) -> int:
+        """Delete a row by primary key from its shard and invalidate its L1 cache entry."""
         idx = self._router.shard_index(shard_key)
         self._invalidate(idx, pk)
         return await self._router.shards[idx].execute(self._model.delete_by_pk_sql, (pk,))

@@ -40,6 +40,17 @@ class YasinQL:
         self._started = False
 
     def repo(self, model_cls: type[T]) -> Repository[T]:
+        """Return the `Repository` bound to a registered `BaseModel` class.
+
+        Args:
+            model_cls: Model subclass previously passed to `YasinQL(models=[...])`.
+
+        Returns:
+            Cached or newly created `Repository[T]` instance.
+
+        Raises:
+            KeyError: If `model_cls` was not registered in `YasinQL`.
+        """
         existing = self._repos.get(model_cls)
         if existing is not None:
             return existing
@@ -58,6 +69,7 @@ class YasinQL:
         return repository
 
     async def startup(self) -> None:
+        """Start all shard writers/readers, apply migrations, and create model tables."""
         if self._started:
             return
         await self._router.start()
@@ -79,6 +91,11 @@ class YasinQL:
             raise
 
     async def shutdown(self, timeout: float = 10.0) -> None:
+        """Drain pending writes, checkpoint WAL, and close all shard connections.
+
+        Args:
+            timeout: Maximum seconds to wait for writer queues to drain.
+        """
         if not self._started:
             return
         try:
@@ -87,6 +104,15 @@ class YasinQL:
             self._started = False
 
     async def run_tx(self, *, shard_key: Any, fn: Callable[[SyncTx], Any]) -> Any:
+        """Execute a synchronous transaction callback on the shard for `shard_key`.
+
+        Args:
+            shard_key: Routing key determining which shard executes the transaction.
+            fn: Callable receiving a `SyncTx` helper inside `BEGIN IMMEDIATE`.
+
+        Returns:
+            The value returned by `fn`.
+        """
         return await self._router.shard_for(shard_key).run_tx(fn)
 
     async def fetch_one(
@@ -96,6 +122,7 @@ class YasinQL:
         *,
         shard_key: Any,
     ) -> tuple[Any, ...] | None:
+        """Fetch a single raw row from the shard for `shard_key`."""
         return await self._router.shard_for(shard_key).fetch_one(sql, params)
 
     async def fetch_all(
@@ -105,6 +132,7 @@ class YasinQL:
         *,
         shard_key: Any,
     ) -> list[tuple[Any, ...]]:
+        """Fetch all matching raw rows from the shard for `shard_key`."""
         return await self._router.shard_for(shard_key).fetch_all(sql, params)
 
     async def stream(
@@ -115,14 +143,17 @@ class YasinQL:
         shard_key: Any,
         chunk_size: int = 500,
     ) -> AsyncIterator[tuple[Any, ...]]:
+        """Stream raw rows in chunks from the shard for `shard_key`."""
         shard = self._router.shard_for(shard_key)
         async for row in shard.stream(sql, params, chunk_size=chunk_size):
             yield row
 
     async def metrics(self) -> dict[str, Any]:
+        """Collect per-shard queue, batching, and reader pool telemetry."""
         return collect_metrics(self._router)
 
     async def integrity_check(self) -> dict[str, str]:
+        """Run `PRAGMA integrity_check` across all shards and return `{shard_name: result}`."""
         results = await self._router.scatter_gather(
             lambda shard: shard.fetch_one("PRAGMA integrity_check")
         )
