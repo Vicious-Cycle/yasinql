@@ -23,26 +23,29 @@ pip install uvloop
 ```python
 import asyncio
 from typing import ClassVar
-from yasinql import YasinQL, Model, YasinConfig
+from yasinql import BaseModel, YasinConfig, YasinQL
 
-class User(Model):
-    __tablename__: ClassVar[str] = "users"
+class User(BaseModel):
+    __table__: ClassVar[str] = "users"
     __shard_key__: ClassVar[str] = "id"
 
-    id: int | None = None
     name: str
     score: int = 0
+    id: int | None = None
 
 async def main() -> None:
     db = YasinQL(
-        config=YasinConfig(data_dir="./data", shards=4, profile="balanced"),
+        config=YasinConfig(data_dir="./data", num_shards=4, durability="balanced"),
         models=[User],
     )
-    async with db:
+    await db.startup()
+    try:
         repo = db.repo(User)
-        uid = await repo.insert(User(name="ali", score=10))
-        user = await repo.get(uid)
+        uid = await repo.insert(User(id=1, name="ali", score=10))
+        user = await repo.get(uid, shard_key=1)
         print(user)
+    finally:
+        await db.shutdown()
 
 asyncio.run(main())
 ```

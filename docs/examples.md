@@ -6,27 +6,30 @@
 from contextlib import asynccontextmanager
 from typing import ClassVar
 from fastapi import FastAPI
-from yasinql import YasinQL, Model, YasinConfig
+from yasinql import BaseModel, YasinConfig, YasinQL
 
-class Item(Model):
-    __tablename__: ClassVar[str] = "items"
+class Item(BaseModel):
+    __table__: ClassVar[str] = "items"
     __shard_key__: ClassVar[str] = "id"
-    id: int | None = None
     title: str
+    id: int | None = None
 
-db = YasinQL(YasinConfig(data_dir="./api_data", shards=4), models=[Item])
+db = YasinQL(YasinConfig(data_dir="./api_data", num_shards=4), models=[Item])
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with db:
+    await db.startup()
+    try:
         yield
+    finally:
+        await db.shutdown()
 
 app = FastAPI(lifespan=lifespan)
 
 @app.post("/items")
-async def create_item(title: str):
-    item_id = await db.repo(Item).insert(Item(title=title))
-    return {"id": item_id}
+async def create_item(item_id: int, title: str):
+    pk = await db.repo(Item).insert(Item(id=item_id, title=title))
+    return {"id": pk}
 ```
 
 ## High-Concurrency Telegram Bot

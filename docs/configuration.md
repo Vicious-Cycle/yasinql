@@ -17,18 +17,19 @@ from yasinql import YasinConfig
 
 config = YasinConfig(
     data_dir="./data",
-    shards=4,
-    profile="balanced",
-    writer_queue_size=250_000,
+    num_shards=4,
+    durability="balanced",
+    max_queue_size=250_000,
     l1_cache_size=50_000,
-    mmap_size_mb=256,
+    mmap_size_bytes=268_435_456,
 )
 ```
 
 - `data_dir`: Directory where shard `.db` files and `.yasinql.lock` are stored.
-- `shards`: Number of SQLite shards (`1` or more).
-- `writer_queue_size`: Bounded write queue capacity per shard; raises `QueueFullError` when exceeded.
+- `num_shards`: Number of SQLite shards (`1` or more).
+- `durability`: Durability profile (`"strict"`, `"balanced"`, or `"turbo"`).
+- `max_queue_size`: Bounded write queue capacity per shard; raises `QueueFullError` when exceeded.
 - `l1_cache_size`: Maximum entries in the SIEVE L1 cache (`0` disables caching).
-- `mmap_size_mb`: SQLite `mmap_size` per connection in megabytes.
+- `mmap_size_bytes`: SQLite `mmap_size` per connection in bytes.
 
 See [Core API Reference](reference/core.md) for all `YasinConfig` fields and validation rules.
