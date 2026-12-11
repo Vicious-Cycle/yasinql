@@ -54,26 +54,26 @@ async def test_repository_l1_cache_hit_and_invalidation(tmp_path) -> None:
         repo = db.repo(Item)
         await repo.insert(Item(id=1, tenant="t1", name="alpha", qty=10))
 
-        # First get: miss -> populates cache
+        # First get: already populated by write-through insert -> hit
         got1 = await repo.get(1, shard_key="t1")
         assert got1 is not None and got1.name == "alpha"
         stats = repo.cache_stats()
         assert stats is not None
-        assert stats.misses == 1
-        assert stats.hits == 0
+        assert stats.misses == 0
+        assert stats.hits == 1
 
         # Second get (even via a fresh db.repo(Item) call): hit
         got2 = await db.repo(Item).get(1, shard_key="t1")
         assert got2 is not None and got2.name == "alpha"
         stats = repo.cache_stats()
-        assert stats is not None and stats.hits == 1
+        assert stats is not None and stats.hits == 2
 
         # update_fields invalidates cache
         await repo.update_fields(1, {"name": "beta", "qty": 20}, shard_key="t1")
         got3 = await repo.get(1, shard_key="t1")
         assert got3 is not None and got3.name == "beta" and got3.qty == 20
         stats = repo.cache_stats()
-        assert stats is not None and stats.misses == 2
+        assert stats is not None and stats.misses == 1
 
         # upsert invalidates cache
         await repo.upsert(Item(id=1, tenant="t1", name="gamma", qty=30))

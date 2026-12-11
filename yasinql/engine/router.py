@@ -41,10 +41,16 @@ class ShardRouter:
         self._started = False
 
     def shard_index(self, shard_key: Any) -> int:
-        if len(self.shards) == 1:
+        n = len(self.shards)
+        if n == 1:
             return 0
+        if isinstance(shard_key, int) and not isinstance(shard_key, bool):
+            x = (shard_key ^ 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+            x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+            x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+            return (x ^ (x >> 31)) % n
         digest = blake2b(shard_key_to_bytes(shard_key), digest_size=8).digest()
-        return int.from_bytes(digest, "little") % len(self.shards)
+        return int.from_bytes(digest, "little") % n
 
     def shard_for(self, shard_key: Any) -> ShardEngine:
         return self.shards[self.shard_index(shard_key)]

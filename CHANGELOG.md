@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1
+- Auto-coalesce consecutive plain-`INSERT` ops in `WriterActor` via `executemany`
+- Add write-through SIEVE L1 cache population in `Repository.insert()`
+- Fast deterministic SplitMix64 shard routing for `int` shard keys in `ShardRouter`
+- Add live Telegram stress-test bot example (`examples/telegram_bot.py`)
+
 ## v0.4.0
 
 - **In-Process L1 Cache (`SieveCache`):** O(1) SIEVE cache per model in `Repository.get()` with automatic invalidation on `insert`, `insert_many`, `upsert`, `update_fields`, and `delete` (`YasinConfig.l1_cache_size`, `repo.cache_stats()`).

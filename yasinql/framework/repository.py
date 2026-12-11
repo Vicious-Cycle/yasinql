@@ -51,10 +51,15 @@ class Repository(Generic[T]):
 
     async def insert(self, item: T) -> int:
         idx = self._router.shard_index(self._model.shard_key_of(item))
-        self._invalidate(idx, getattr(item, self._model.pk, None))
-        return await self._router.shards[idx].insert(
-            self._model.insert_sql, self._model.extract_params(item)
-        )
+        pk = getattr(item, self._model.pk, None)
+        params = self._model.extract_params(item)
+        if isinstance(pk, int) and pk > 0:
+            await self._router.shards[idx].execute(self._model.insert_sql, params)
+            if self._cache is not None:
+                self._cache.put((idx, pk), item)
+            return pk
+        self._invalidate(idx, pk)
+        return await self._router.shards[idx].insert(self._model.insert_sql, params)
 
     async def insert_many(self, items: Sequence[T]) -> int:
         if not items:
