@@ -1,0 +1,78 @@
+site_name: yasinql
+site_description: High-throughput async sharded SQLite micro-framework on apsw and msgspec.
+site_url: https://vicious-cycle.github.io/yasinql/
+repo_url: https://github.com/Vicious-Cycle/yasinql
+repo_name: Vicious-Cycle/yasinql
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: google
+            show_source: true
+            show_root_heading: true
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            members_order: source
+            separate_signature: true
+            merge_init_into_class: true
+  - llmstxt:
+      full_output: llms-full.txt
+      sections:
+        Documentation:
+          - index.md
+          - architecture.md
+          - configuration.md
+          - examples.md
+        API Reference:
+          - reference/*.md
+
+nav:
+  - Quickstart: index.md
+  - Architecture & Benchmarks: architecture.md
+  - Configuration: configuration.md
+  - Examples: examples.md
+  - API Reference:
+      - Core App & Models: reference/framework.md
+      - Engine & Sharding: reference/engine.md
+      - Config & Exceptions: reference/core.md
+      - Telemetry: reference/telemetry.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
