@@ -119,6 +119,13 @@ def _run_single_op(conn: apsw.Connection, op: WriteOp) -> Any:
     raise ValueError(f"Unknown WriteOp kind: {op.kind!r}")
 
 
+def _is_plain_insert_sql(sql: Any) -> bool:
+    if not isinstance(sql, str):
+        return False
+    upper = sql.lstrip()[:40].upper()
+    return upper.startswith("INSERT INTO ") and "CONFLICT" not in sql.upper()
+
+
 def execute_optimistic_batch(
     conn: apsw.Connection,
     batch: list[WriteOp],
@@ -128,12 +135,35 @@ def execute_optimistic_batch(
     fast_results: list[tuple[bool, Any]] = []
     try:
         conn.execute("BEGIN IMMEDIATE")
-        for op in batch:
+        i = 0
+        n = len(batch)
+        while i < n:
+            op = batch[i]
             if op.future.cancelled():
                 fast_results.append((False, None))
                 metrics.ops_cancelled_total += 1
+                i += 1
                 continue
+
+            # Coalesce consecutive plain-INSERT execute ops with identical SQL into executemany
+            if op.kind == "execute" and _is_plain_insert_sql(op.sql_or_fn):
+                sql = op.sql_or_fn
+                j = i + 1
+                params_list = [op.params]
+                while j < n:
+                    nxt = batch[j]
+                    if nxt.future.cancelled() or nxt.kind != "execute" or nxt.sql_or_fn != sql:
+                        break
+                    params_list.append(nxt.params)
+                    j += 1
+                if len(params_list) >= 2:
+                    conn.executemany(sql, params_list)
+                    fast_results.extend((True, 1) for _ in params_list)
+                    i = j
+                    continue
+
             fast_results.append((True, _run_single_op(conn, op)))
+            i += 1
         conn.execute("COMMIT")
         return fast_results
     except Exception as batch_exc:
