@@ -2,6 +2,15 @@ from pathlib import Path
 import apsw
 
 
+def _exec_pragmas(conn: apsw.Connection, statements: tuple[str, ...]) -> None:
+    """Execute each PRAGMA separately so APSW never stops early on row-returning PRAGMAs."""
+    for stmt in statements:
+        cursor = conn.execute(stmt)
+        # Drain any returned row (e.g. PRAGMA journal_mode = WAL;)
+        for _ in cursor:
+            pass
+
+
 def open_writer_connection(
     db_path: Path | str,
     *,
@@ -18,16 +27,17 @@ def open_writer_connection(
         statementcachesize=statement_cache_size,
     )
     conn.set_busy_timeout(busy_timeout_ms)
-    conn.execute(
-        f"""
-        PRAGMA journal_mode = WAL;
-        PRAGMA synchronous = {synchronous};
-        PRAGMA temp_store = MEMORY;
-        PRAGMA cache_size = -{cache_size_kb};
-        PRAGMA mmap_size = {mmap_size_bytes};
-        PRAGMA foreign_keys = ON;
-        PRAGMA wal_autocheckpoint = 0;
-        """
+    _exec_pragmas(
+        conn,
+        (
+            "PRAGMA journal_mode = WAL",
+            f"PRAGMA synchronous = {synchronous}",
+            "PRAGMA temp_store = MEMORY",
+            f"PRAGMA cache_size = -{cache_size_kb}",
+            f"PRAGMA mmap_size = {mmap_size_bytes}",
+            "PRAGMA foreign_keys = ON",
+            "PRAGMA wal_autocheckpoint = 0",
+        ),
     )
     return conn
 
@@ -47,12 +57,13 @@ def open_reader_connection(
         statementcachesize=statement_cache_size,
     )
     conn.set_busy_timeout(busy_timeout_ms)
-    conn.execute(
-        f"""
-        PRAGMA query_only = ON;
-        PRAGMA temp_store = MEMORY;
-        PRAGMA cache_size = -{cache_size_kb};
-        PRAGMA mmap_size = {mmap_size_bytes};
-        """
+    _exec_pragmas(
+        conn,
+        (
+            "PRAGMA query_only = ON",
+            "PRAGMA temp_store = MEMORY",
+            f"PRAGMA cache_size = -{cache_size_kb}",
+            f"PRAGMA mmap_size = {mmap_size_bytes}",
+        ),
     )
     return conn

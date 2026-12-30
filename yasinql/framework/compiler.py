@@ -13,7 +13,7 @@ from yasinql.framework.model import BaseModel, Index
 
 T = TypeVar("T", bound=BaseModel)
 
-_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
 def _unwrap_optional(tp: Any) -> Any:

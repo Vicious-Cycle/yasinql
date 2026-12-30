@@ -60,7 +60,11 @@ class ShardRouter:
         n = len(self.shards)
         if n == 1:
             return 0
-        if isinstance(shard_key, int) and not isinstance(shard_key, bool):
+        if (
+            isinstance(shard_key, int)
+            and not isinstance(shard_key, bool)
+            and -0x8000000000000000 <= shard_key <= 0xFFFFFFFFFFFFFFFF
+        ):
             x = (shard_key ^ 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
             x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
             x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF

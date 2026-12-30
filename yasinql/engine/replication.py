@@ -40,6 +40,7 @@ class WalFramesMsg(ReplicationMessage):
     salt1: int
     salt2: int
     frames: bytes
+    wal_header: bytes = b""
 
 
 class AckMsg(ReplicationMessage):
@@ -49,8 +50,8 @@ class AckMsg(ReplicationMessage):
 AnyReplicationMsg = HelloMsg | SnapshotMsg | WalFramesMsg | AckMsg
 
 
-def _read_wal_header(wal_path: Path) -> tuple[int, int, int] | None:
-    """Return (file_size, salt1, salt2) if WAL exists and has a valid 32-byte header."""
+def _read_wal_header(wal_path: Path) -> tuple[int, int, int, bytes] | None:
+    """Return (file_size, salt1, salt2, raw_header) if WAL exists and has a valid 32-byte header."""
     if not wal_path.exists():
         return None
     size = wal_path.stat().st_size
@@ -62,7 +63,7 @@ def _read_wal_header(wal_path: Path) -> tuple[int, int, int] | None:
         return None
     # SQLite WAL header: magic(4), format(4), page_size(4), seq(4), salt1(4), salt2(4), cksum1(4), cksum2(4)
     salt1, salt2 = struct.unpack(">II", hdr[16:24])
-    return size, salt1, salt2
+    return size, salt1, salt2, hdr
 
 
 def _encode_frame(msg: ReplicationMessage) -> bytes:
@@ -202,7 +203,7 @@ class ReplicationServer:
                 hdr = _read_wal_header(wal_path)
                 if hdr is None:
                     continue
-                size, s1, s2 = hdr
+                size, s1, s2, raw_hdr = hdr
                 if s1 != last_salt1 or s2 != last_salt2 or size < last_offset:
                     # WAL was truncated/reset; send a fresh snapshot
                     snap_bytes = await asyncio.to_thread(self._export_snapshot_bytes, shard_id)
@@ -234,6 +235,7 @@ class ReplicationServer:
                             salt1=s1,
                             salt2=s2,
                             frames=chunk,
+                            wal_header=raw_hdr if last_offset == _WAL_HEADER_SIZE else b"",
                         )
                         frame = _encode_frame(msg_wal)
                         writer.write(frame)
@@ -292,13 +294,17 @@ class ReplicationClient:
         tmp = self.db_path.with_suffix(".db.tmp")
         tmp.write_bytes(msg.data)
         tmp.replace(self.db_path)
-        if self._wal_path.exists():
-            self._wal_path.unlink()
+        for sidecar in (self._wal_path, Path(f"{self.db_path}-shm")):
+            if sidecar.exists():
+                sidecar.unlink()
         self.snapshots_applied += 1
 
     def _apply_wal_frames(self, msg: WalFramesMsg) -> None:
         mode = "r+b" if self._wal_path.exists() else "w+b"
         with self._wal_path.open(mode) as f:
+            if msg.wal_header:
+                f.seek(0)
+                f.write(msg.wal_header)
             f.seek(msg.offset)
             f.write(msg.frames)
             f.flush()

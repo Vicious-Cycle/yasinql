@@ -46,6 +46,11 @@ class Repository(Generic[T]):
         self._model = compiled
         self._router = router
         self._allowed_cols = frozenset(compiled.columns)
+        self._col_serializers = (
+            dict(zip(compiled.columns, compiled.serializers))
+            if compiled.serializers
+            else {}
+        )
         self._cache = cache
 
     def cache_stats(self) -> CacheStats | None:
@@ -73,13 +78,20 @@ class Repository(Generic[T]):
         idx = self._router.shard_index(self._model.shard_key_of(item))
         pk = getattr(item, self._model.pk, None)
         params = self._model.extract_params(item)
-        if isinstance(pk, int) and pk > 0:
-            await self._router.shards[idx].execute(self._model.insert_sql, params)
+        if isinstance(pk, int) and not isinstance(pk, bool) and pk > 0:
+            epoch = self._cache.epoch if self._cache is not None else 0
+            try:
+                await self._router.shards[idx].execute(self._model.insert_sql, params)
+            except BaseException:
+                self._invalidate(idx, pk)
+                raise
             if self._cache is not None:
-                self._cache.put((idx, pk), item)
+                self._cache.put_if_current((idx, pk), item, epoch)
             return pk
-        self._invalidate(idx, pk)
-        return await self._router.shards[idx].insert(self._model.insert_sql, params)
+        try:
+            return await self._router.shards[idx].insert(self._model.insert_sql, params)
+        finally:
+            self._invalidate(idx, pk)
 
     async def insert_many(self, items: Sequence[T]) -> int:
         """Insert multiple model instances in parallel across their target shards.
@@ -93,26 +105,34 @@ class Repository(Generic[T]):
         if not items:
             return 0
         grouped: dict[int, list[tuple[Any, ...]]] = {}
+        to_invalidate: list[tuple[int, Any]] = []
         for item in items:
             idx = self._router.shard_index(self._model.shard_key_of(item))
-            self._invalidate(idx, getattr(item, self._model.pk, None))
+            to_invalidate.append((idx, getattr(item, self._model.pk, None)))
             grouped.setdefault(idx, []).append(self._model.extract_params(item))
 
-        counts = await asyncio.gather(
-            *(
-                self._router.shards[idx].executemany(self._model.insert_sql, batch)
-                for idx, batch in grouped.items()
+        try:
+            counts = await asyncio.gather(
+                *(
+                    self._router.shards[idx].executemany(self._model.insert_sql, batch)
+                    for idx, batch in grouped.items()
+                )
             )
-        )
-        return sum(counts)
+            return sum(counts)
+        finally:
+            for idx, pk in to_invalidate:
+                self._invalidate(idx, pk)
 
     async def upsert(self, item: T) -> int:
         """Insert or update a model instance on conflict and invalidate its L1 cache entry."""
         idx = self._router.shard_index(self._model.shard_key_of(item))
-        self._invalidate(idx, getattr(item, self._model.pk, None))
-        return await self._router.shards[idx].insert(
-            self._model.upsert_sql, self._model.extract_params(item)
-        )
+        pk = getattr(item, self._model.pk, None)
+        try:
+            return await self._router.shards[idx].insert(
+                self._model.upsert_sql, self._model.extract_params(item)
+            )
+        finally:
+            self._invalidate(idx, pk)
 
     async def update_fields(
         self,
@@ -137,7 +157,8 @@ class Repository(Generic[T]):
                     f"Cannot mutate primary key or shard key column {col!r} via update_fields."
                 )
             assignments.append(f'"{col}" = ?')
-            values.append(val)
+            ser = self._col_serializers.get(col)
+            values.append(ser(val) if ser is not None else val)
 
         values.append(pk)
         sql = (
@@ -145,8 +166,10 @@ class Repository(Generic[T]):
             f'SET {", ".join(assignments)} WHERE "{self._model.pk}" = ?'
         )
         idx = self._router.shard_index(shard_key)
-        self._invalidate(idx, pk)
-        return await self._router.shards[idx].execute(sql, tuple(values))
+        try:
+            return await self._router.shards[idx].execute(sql, tuple(values))
+        finally:
+            self._invalidate(idx, pk)
 
     async def get(self, pk: Any, *, shard_key: Any) -> T | None:
         """Fetch a single model instance by primary key from its shard (using L1 cache if enabled).
@@ -159,23 +182,27 @@ class Repository(Generic[T]):
             Decoded model instance, or `None` if not found.
         """
         idx = self._router.shard_index(shard_key)
+        epoch = 0
         if self._cache is not None:
             cached = self._cache.get((idx, pk))
             if cached is not None:
                 return cached
+            epoch = self._cache.epoch
         row = await self._router.shards[idx].fetch_one(self._model.select_by_pk_sql, (pk,))
         if row is None:
             return None
         obj = self._model.hydrate(row)
         if self._cache is not None:
-            self._cache.put((idx, pk), obj)
+            self._cache.put_if_current((idx, pk), obj, epoch)
         return obj
 
     async def delete(self, pk: Any, *, shard_key: Any) -> int:
         """Delete a row by primary key from its shard and invalidate its L1 cache entry."""
         idx = self._router.shard_index(shard_key)
-        self._invalidate(idx, pk)
-        return await self._router.shards[idx].execute(self._model.delete_by_pk_sql, (pk,))
+        try:
+            return await self._router.shards[idx].execute(self._model.delete_by_pk_sql, (pk,))
+        finally:
+            self._invalidate(idx, pk)
 
     async def count(
         self,
