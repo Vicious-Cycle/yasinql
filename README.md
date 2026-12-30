@@ -1,4 +1,4 @@
-# yasinql
+# YasinQL
 
 [![PyPI](https://img.shields.io/pypi/v/yasinql?style=flat-square&color=blue)](https://pypi.org/project/yasinql/)
 [![Python](https://img.shields.io/pypi/pyversions/yasinql?style=flat-square)](https://pypi.org/project/yasinql/)
