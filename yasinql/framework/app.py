@@ -10,6 +10,7 @@ from yasinql.config import YasinConfig
 from yasinql.engine.cache import SieveCache
 from yasinql.engine.router import CrossShardStep, ShardRouter
 from yasinql.engine.writer import SyncTx
+from yasinql.exceptions import ShutdownError
 from yasinql.framework.compiler import CompiledModel, QueryCompiler
 from yasinql.framework.migrator import Migrator
 from yasinql.framework.model import BaseModel
@@ -144,9 +145,15 @@ class YasinQL:
         *,
         shard_key: Any | None = None,
         pk: Any | None = None,
+        model: type[BaseModel] | None = None,
     ) -> None:
-        """Invalidate L1 cache entries across all repositories by `shard_key`, `pk`, both, or clear all."""
-        for repo in self._repos.values():
+        """Invalidate L1 cache entries by `shard_key`, `pk`, both, or clear all (optionally scoped to `model`)."""
+        if model is not None:
+            repo = self._repos.get(model)
+            targets: tuple[Repository[Any], ...] = (repo,) if repo is not None else ()
+        else:
+            targets = tuple(self._repos.values())
+        for repo in targets:
             cache = repo._cache
             if cache is None:
                 continue
@@ -214,6 +221,8 @@ class YasinQL:
 
     async def backup(self, dest_dir: str | Path) -> list[Path]:
         """Create a consistent online snapshot of all shards using APSW's backup API."""
+        if not self._started:
+            raise ShutdownError("YasinQL is not running; call await db.startup() before backup().")
         dest = Path(dest_dir).resolve()
         if dest == self.config.data_path.resolve():
             raise ValueError("Backup destination cannot be the active data_dir.")

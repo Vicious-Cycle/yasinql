@@ -49,11 +49,20 @@ async def test_wal_replication_initial_snapshot_and_live_sync(tmp_path) -> None:
         finally:
             conn.close()
 
-        # Write more data on primary and verify WAL chunks are shipped
+        # Write more data on primary and verify WAL chunks are actually readable on replica
         await repo.insert(Order(id=3, tenant="t1", amount=500))
         await asyncio.sleep(0.15)
         assert server.stats.snapshots_sent >= 1
+        assert server.stats.wal_chunks_sent >= 1
+        assert client.wal_chunks_applied >= 1
         assert server.stats.bytes_sent > 0
+
+        conn = apsw.Connection(str(client.db_path), flags=apsw.SQLITE_OPEN_READONLY)
+        try:
+            rows = conn.execute("SELECT id, amount FROM orders ORDER BY id").fetchall()
+            assert rows == [(1, 100), (2, 250), (3, 500)]
+        finally:
+            conn.close()
     finally:
         await client.stop()
         await server.stop()

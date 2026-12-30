@@ -40,7 +40,11 @@ class SyncTx:
         self._conn = conn
 
     def execute(self, sql: str, params: Sequence[Any] | dict[str, Any] = ()) -> int:
-        self._conn.execute(sql, params)
+        cursor = self._conn.execute(sql, params)
+        # Drain multi-statement scripts so APSW does not stop early on row-returning statements.
+        if ";" in sql:
+            for _ in cursor:
+                pass
         return self._conn.changes()
 
     def insert(self, sql: str, params: Sequence[Any] | dict[str, Any] = ()) -> int:
@@ -122,8 +126,13 @@ def _run_single_op(conn: apsw.Connection, op: WriteOp) -> Any:
 def _is_plain_insert_sql(sql: Any) -> bool:
     if not isinstance(sql, str):
         return False
-    upper = sql.lstrip()[:40].upper()
-    return upper.startswith("INSERT INTO ") and "CONFLICT" not in sql.upper()
+    upper_full = sql.upper()
+    upper = upper_full.lstrip()[:40]
+    return (
+        upper.startswith("INSERT INTO ")
+        and "CONFLICT" not in upper_full
+        and "RETURNING" not in upper_full
+    )
 
 
 def execute_optimistic_batch(
@@ -145,26 +154,20 @@ def execute_optimistic_batch(
                 i += 1
                 continue
 
-            # Coalesce consecutive plain-INSERT execute/insert ops with identical SQL into executemany
-            if op.kind in ("execute", "insert") and _is_plain_insert_sql(op.sql_or_fn):
-                kind = op.kind
+            # Coalesce only consecutive plain-INSERT `execute` ops (never `insert` which needs exact per-row rowid).
+            if op.kind == "execute" and _is_plain_insert_sql(op.sql_or_fn):
                 sql = op.sql_or_fn
                 j = i + 1
                 params_list = [op.params]
                 while j < n:
                     nxt = batch[j]
-                    if nxt.future.cancelled() or nxt.kind != kind or nxt.sql_or_fn != sql:
+                    if nxt.future.cancelled() or nxt.kind != "execute" or nxt.sql_or_fn != sql:
                         break
                     params_list.append(nxt.params)
                     j += 1
                 if len(params_list) >= 2:
                     conn.executemany(sql, params_list)
-                    if kind == "insert":
-                        last_id = conn.last_insert_rowid()
-                        first_id = last_id - len(params_list) + 1
-                        fast_results.extend((True, first_id + k) for k in range(len(params_list)))
-                    else:
-                        fast_results.extend((True, 1) for _ in params_list)
+                    fast_results.extend((True, 1) for _ in params_list)
                     i = j
                     continue
 
@@ -181,15 +184,21 @@ def execute_optimistic_batch(
             fatal = FatalStorageError(str(batch_exc))
             fatal.__cause__ = batch_exc
             return [(False, fatal) for _ in batch]
+        # Single-op batch cannot be isolated further; do not replay failing run_tx twice.
+        if len(batch) == 1:
+            return [(False, batch_exc)]
 
     # 2) Selective Savepoint Fallback Path
     metrics.optimistic_fallback_total += 1
     isolated: list[tuple[bool, Any]] = []
+    counted_cancelled = len(fast_results)
     try:
         conn.execute("BEGIN IMMEDIATE")
         for idx, op in enumerate(batch):
             if op.future.cancelled():
                 isolated.append((False, None))
+                if idx >= counted_cancelled:
+                    metrics.ops_cancelled_total += 1
                 continue
             sp = f"yql_sp_{idx}"
             conn.execute(f"SAVEPOINT {sp}")

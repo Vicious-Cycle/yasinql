@@ -39,6 +39,7 @@ class SieveCache(Generic[K, V]):
         self._hand: _Node[K, V] | None = None
         self.hits = 0
         self.misses = 0
+        self.epoch = 0
 
     def get(self, key: K) -> V | None:
         node = self._map.get(key)
@@ -63,7 +64,14 @@ class SieveCache(Generic[K, V]):
         self._map[key] = new_node
         self._insert_head(new_node)
 
+    def put_if_current(self, key: K, value: V, expected_epoch: int) -> bool:
+        if self.epoch != expected_epoch:
+            return False
+        self.put(key, value)
+        return True
+
     def delete(self, key: K) -> bool:
+        self.epoch += 1
         node = self._map.pop(key, None)
         if node is None:
             return False
@@ -73,12 +81,14 @@ class SieveCache(Generic[K, V]):
         return True
 
     def clear(self) -> None:
+        self.epoch += 1
         self._map.clear()
         self._head = None
         self._tail = None
         self._hand = None
 
     def invalidate_where(self, predicate: Any) -> int:
+        self.epoch += 1
         keys = [k for k in self._map if predicate(k)]
         for k in keys:
             self.delete(k)
