@@ -8,7 +8,7 @@
 
 High-throughput async sharded SQLite micro-framework for Python 3.11+, built on [`apsw`](https://rogerbinns.github.io/apsw/) and [`msgspec`](https://jcristharif.com/msgspec/).
 
-`YasinQL` eliminates per-query thread-hop overhead and `SQLITE_BUSY` write contention using a dedicated `WriterActor` per shard (adaptive linger + optimistic batching), a shared GIL-free `ReaderPool`, an epoch-guarded SIEVE L1 cache, deterministic sharding, and async WAL streaming replication.
+`YasinQL` eliminates per-query thread-hop overhead and `SQLITE_BUSY` write contention using a dedicated `WriterActor` per shard (adaptive linger + optimistic batching), a shared GIL-free `ReaderPool`, an epoch-guarded SIEVE L1 cache, typed query expressions, deterministic sharding, and async WAL streaming replication.
 
 - **Durability & Safety:** Tuned WAL PRAGMAs (`strict`/`balanced`/`turbo`), `FOREIGN KEY` enforcement, single-process `ProcessLock` per `data_dir`, and online `backup()` / `integrity_check()`.
 - **Sharding Trade-off:** `UNIQUE` constraints are enforced **per-shard** (not globally across shards). Use `cross_shard_query()` for read-only joins and `cross_shard_transaction()` for Saga writes.
@@ -57,9 +57,10 @@ async def main() -> None:
     try:
         repo = db.repo(User)
         uid = await repo.insert(User(id=1, name="ali", score=10))
-        await repo.update_fields(uid, {"score": 25}, shard_key=1)
-        user = await repo.get(uid, shard_key=1)
-        print(user)
+        await repo.update_fields(uid, {"score": 25})
+        user = await repo.get(uid)
+        top = await repo.select_all(User.score >= 20, order_by=User.score.desc())
+        print(user, top)
     finally:
         await db.shutdown()
 
