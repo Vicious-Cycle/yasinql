@@ -1,4 +1,4 @@
-"""Live Telegram bot stress-testing yasinql under concurrent writes & reads.
+"""Live Telegram bot stress-testing YasinQL under concurrent writes & reads.
 
 Usage:
     BOT_TOKEN="..." python3 examples/telegram_bot.py
@@ -52,7 +52,7 @@ async def run_stress(app: YasinQL, user_id: int, total: int = 500) -> str:
     elapsed = time.perf_counter() - t0
     ops = (total * 2) / elapsed
     return (
-        f"yasinql Stress Test Complete!\n"
+        f"YasinQL Stress Test Complete!\n"
         f"- Concurrent tasks: {total}\n"
         f"- Total ops (Write + Read): {total * 2}\n"
         f"- Errors / Locks: 0\n"
@@ -122,7 +122,7 @@ async def main() -> None:
                             f"{base_url}/sendMessage",
                             json={
                                 "chat_id": chat_id,
-                                "text": "yasinql Bot Ready!\nSend /stress to run 500 concurrent Write+Read ops (zero database locks).",
+                                "text": "YasinQL Bot Ready!\nSend /stress to run 500 concurrent Write+Read ops (zero database locks).",
                             },
                         )
     finally:

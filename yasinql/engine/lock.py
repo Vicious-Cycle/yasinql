@@ -41,7 +41,7 @@ class ProcessLock:
                     pid_info = f" (held by PID {holder_pid})" if holder_pid else ""
                     raise ProcessLockError(
                         f"Database directory {self._lock_path.parent!s} is already locked "
-                        f"by another yasinql process{pid_info}. Multi-worker processes cannot "
+                        f"by another YasinQL process{pid_info}. Multi-worker processes cannot "
                         "share the same data_dir directly."
                     ) from exc
             elif msvcrt is not None:  # pragma: no cover - Windows fallback
@@ -54,7 +54,7 @@ class ProcessLock:
                     pid_info = f" (held by PID {holder_pid})" if holder_pid else ""
                     raise ProcessLockError(
                         f"Database directory {self._lock_path.parent!s} is already locked "
-                        f"by another yasinql process{pid_info}. Multi-worker processes cannot "
+                        f"by another YasinQL process{pid_info}. Multi-worker processes cannot "
                         "share the same data_dir directly."
                     ) from exc
 

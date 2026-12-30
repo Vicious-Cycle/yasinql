@@ -9,7 +9,7 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in `yasinql`, please do **not** open a public issue.
+If you discover a security vulnerability in `YasinQL`, please do **not** open a public issue.
 
 Instead, report it privately via GitHub Security Advisories:
 - Go to the **Security** tab of `Vicious-Cycle/yasinql` and click **Report a vulnerability**.

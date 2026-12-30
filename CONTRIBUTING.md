@@ -1,6 +1,6 @@
-# Contributing to yasinql
+# Contributing to YasinQL
 
-Thank you for your interest in contributing to `yasinql`!
+Thank you for your interest in contributing to `YasinQL`!
 
 ## Development Setup
 

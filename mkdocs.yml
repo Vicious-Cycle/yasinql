@@ -1,4 +1,4 @@
-site_name: yasinql
+site_name: YasinQL
 site_description: High-throughput async sharded SQLite micro-framework on apsw and msgspec.
 site_url: https://vicious-cycle.github.io/yasinql/
 repo_url: https://github.com/Vicious-Cycle/yasinql

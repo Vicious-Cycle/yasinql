@@ -1,4 +1,4 @@
-# yasinql
+# YasinQL
 
 High-throughput async sharded SQLite micro-framework built on `apsw` and `msgspec`.
 

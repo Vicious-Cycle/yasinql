@@ -2,7 +2,7 @@
 
 ## Core Design
 
-`yasinql` eliminates Python SQLite concurrency bottlenecks by combining sharding, actor-based writes, and zero-copy decoding:
+`YasinQL` eliminates Python SQLite concurrency bottlenecks by combining sharding, actor-based writes, and zero-copy decoding:
 
 1. **Shard Router (`ShardRouter`)**: Routes keys deterministically using SplitMix64 (for integers) or `blake2b` (for strings/bytes) across `N` independent SQLite WAL files.
 2. **Writer Actor (`WriterActor`)**: Each shard has a dedicated single-writer thread with an `asyncio` bounded queue, adaptive linger, `BEGIN IMMEDIATE`, and **Optimistic Batching + Selective Savepoint Fallback** (auto-coalescing plain `INSERT`s via `executemany`).
@@ -19,8 +19,8 @@ Measured via `tests/bench_suite.py` (AMD EPYC / NVMe, `uvloop`):
 | `sqlite3` (threadpool) | 824 ops/s | 747 ops/s | — |
 | `aiosqlite` | 116 ops/s | 78 ops/s | — |
 | `SQLAlchemy` (async) | 468 ops/s | 604 ops/s | — |
-| `yasinql` (1 shard) | 14,363 ops/s | **33,491 ops/s** | — |
-| `yasinql` (8 shards) | **15,362 ops/s** | 29,410 ops/s | **200,917 ops/s** |
+| `YasinQL` (1 shard) | 14,363 ops/s | **33,491 ops/s** | — |
+| `YasinQL` (8 shards) | **15,362 ops/s** | 29,410 ops/s | **200,917 ops/s** |
 
 ### Live Stress Test (`examples/telegram_bot.py`)
 

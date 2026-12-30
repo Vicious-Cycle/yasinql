@@ -1,5 +1,5 @@
 class YasinError(Exception):
-    """Base exception for all yasinql errors."""
+    """Base exception for all YasinQL errors."""
 
 
 class ConfigError(YasinError, ValueError):

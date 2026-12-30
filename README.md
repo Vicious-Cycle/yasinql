@@ -8,12 +8,12 @@
 
 High-throughput async sharded SQLite micro-framework for Python 3.11+, built on [`apsw`](https://rogerbinns.github.io/apsw/) and [`msgspec`](https://jcristharif.com/msgspec/).
 
-`yasinql` eliminates per-query thread-hop overhead and `SQLITE_BUSY` write contention using a dedicated `WriterActor` per shard (adaptive linger + optimistic batching), a shared GIL-free `ReaderPool`, an epoch-guarded SIEVE L1 cache, deterministic sharding, and async WAL streaming replication.
+`YasinQL` eliminates per-query thread-hop overhead and `SQLITE_BUSY` write contention using a dedicated `WriterActor` per shard (adaptive linger + optimistic batching), a shared GIL-free `ReaderPool`, an epoch-guarded SIEVE L1 cache, deterministic sharding, and async WAL streaming replication.
 
 - **Durability & Safety:** Tuned WAL PRAGMAs (`strict`/`balanced`/`turbo`), `FOREIGN KEY` enforcement, single-process `ProcessLock` per `data_dir`, and online `backup()` / `integrity_check()`.
 - **Sharding Trade-off:** `UNIQUE` constraints are enforced **per-shard** (not globally across shards). Use `cross_shard_query()` for read-only joins and `cross_shard_transaction()` for Saga writes.
 
-![yasinql live terminal benchmark](assets/benchmark.gif)
+![YasinQL live terminal benchmark](assets/benchmark.gif)
 
 ---
 
@@ -79,19 +79,19 @@ Measured with `python3 tests/bench_suite.py` (apples-to-apples: shared open conn
 | **Write (conc=50)** | `apsw` (raw) | 9,075 | 0.24 | 2.55 | 0 |
 | **Write (conc=50)** | `aiosqlite` (shared) | 6,720 | 6.92 | 9.75 | 0 |
 | **Write (conc=50)** | `SQLAlchemy 2` | 956 | 35.81 | 271.20 | 0 |
-| **Write (conc=50)** | `yasinql` (4s, int-id) | **22,931** | 1.87 | 4.30 | 0 |
-| **Write (conc=50)** | `yasinql` (4s, auto-id) | **22,336** | 1.82 | 3.55 | 0 |
+| **Write (conc=50)** | `YasinQL` (4s, int-id) | **22,931** | 1.87 | 4.30 | 0 |
+| **Write (conc=50)** | `YasinQL` (4s, auto-id) | **22,336** | 1.82 | 3.55 | 0 |
 | **Write (conc=200)** | `sqlite3` (shared) | 7,439 | 0.14 | 4.62 | 0 |
 | **Write (conc=200)** | `apsw` (raw) | 8,571 | 0.53 | 2.82 | 0 |
 | **Write (conc=200)** | `aiosqlite` (shared) | 6,819 | 28.96 | 35.66 | 0 |
 | **Write (conc=200)** | `SQLAlchemy 2` | 1,034 | 163.73 | 441.27 | 0 |
-| **Write (conc=200)** | `yasinql` (4s, int-id) | **40,371** | 3.30 | 7.91 | 0 |
-| **Write (conc=200)** | `yasinql` (4s, auto-id) | **41,515** | 2.92 | 8.87 | 0 |
+| **Write (conc=200)** | `YasinQL` (4s, int-id) | **40,371** | 3.30 | 7.91 | 0 |
+| **Write (conc=200)** | `YasinQL` (4s, auto-id) | **41,515** | 2.92 | 8.87 | 0 |
 | **Mixed 80R/20W (conc=100)** | `aiosqlite` (shared) | 7,781 | 12.27 | 15.92 | 0 |
-| **Mixed 80R/20W (conc=100)** | `yasinql` (4s, uncached) | **16,075** | 4.64 | 16.46 | 0 |
-| **Read 50k (Random, uncached)** | `yasinql` (`l1_cache_size=0`) | **17,580** | 4.34 | 19.48 | 0 |
-| **Read 50k (Zipfian 80/20)** | `yasinql` (`l1_cache_size=10000`) | **21,404** | 4.16 | 15.40 | 0 |
-| **Shard Scaling (conc=200)** | `yasinql` (1 shard / 4 shards / 8 shards) | 44,866 / 44,428 / 31,821 | 2.69 / 3.32 / 4.53 | 7.13 / 9.28 / 9.88 | 0 |
+| **Mixed 80R/20W (conc=100)** | `YasinQL` (4s, uncached) | **16,075** | 4.64 | 16.46 | 0 |
+| **Read 50k (Random, uncached)** | `YasinQL` (`l1_cache_size=0`) | **17,580** | 4.34 | 19.48 | 0 |
+| **Read 50k (Zipfian 80/20)** | `YasinQL` (`l1_cache_size=10000`) | **21,404** | 4.16 | 15.40 | 0 |
+| **Shard Scaling (conc=200)** | `YasinQL` (1 shard / 4 shards / 8 shards) | 44,866 / 44,428 / 31,821 | 2.69 / 3.32 / 4.53 | 7.13 / 9.28 / 9.88 | 0 |
 
 > **Environment & Methodology:**
 > - **Hardware:** Intel Xeon Platinum 8370C @ 2.80GHz (2 vCPUs), 7.8 GiB RAM, `ext4` disk (`/dev/sda1`, not `tmpfs`/RAM).

@@ -21,7 +21,7 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class YasinQL:
-    """High-level application entry point for yasinql (Engine + Framework)."""
+    """High-level application entry point for YasinQL (Engine + Framework)."""
 
     def __init__(
         self,
