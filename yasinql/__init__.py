@@ -11,15 +11,30 @@ from yasinql.exceptions import (
     ShutdownError,
     YasinError,
 )
-from yasinql.framework import BaseModel, Index, Repository, YasinQL
+from yasinql.framework import (
+    BaseModel,
+    Column,
+    Expr,
+    Index,
+    OrderBy,
+    Repository,
+    YasinQL,
+    and_,
+    col,
+    not_,
+    or_,
+)
 
 __all__ = [
     "BaseModel",
+    "Column",
     "ConfigError",
     "CrossShardTransactionError",
+    "Expr",
     "FatalStorageError",
     "Index",
     "MigrationChecksumError",
+    "OrderBy",
     "ProcessLockError",
     "QueueFullError",
     "ReaderPool",
@@ -33,6 +48,10 @@ __all__ = [
     "YasinConfig",
     "YasinError",
     "YasinQL",
+    "and_",
+    "col",
+    "not_",
+    "or_",
 ]
 
 __version__ = "0.4.3"
